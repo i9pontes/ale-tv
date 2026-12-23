@@ -1,0 +1,58 @@
+# Compila o APK do ALE TV a partir do projeto enviado em ALE-TV-android.zip.
+# O APK sai em Releases (tag "latest") e em Actions > Artifacts.
+name: Gerar APK
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Verificar se o projeto foi enviado
+        id: check
+        run: |
+          if [ -f ALE-TV-android.zip ]; then echo "ok=true" >> "$GITHUB_OUTPUT"; else echo "Projeto ainda nao enviado (ALE-TV-android.zip)"; echo "ok=false" >> "$GITHUB_OUTPUT"; fi
+
+      - name: Descompactar projeto
+        if: steps.check.outputs.ok == 'true'
+        run: unzip -q ALE-TV-android.zip -d build-src
+
+      - uses: actions/setup-java@v4
+        if: steps.check.outputs.ok == 'true'
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: gradle/actions/setup-gradle@v3
+        if: steps.check.outputs.ok == 'true'
+
+      - name: Compilar APK
+        if: steps.check.outputs.ok == 'true'
+        working-directory: build-src/aletv-android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleRelease --no-daemon --stacktrace
+          cp app/build/outputs/apk/release/app-release.apk "$GITHUB_WORKSPACE/ALE-TV.apk"
+
+      - uses: actions/upload-artifact@v4
+        if: steps.check.outputs.ok == 'true'
+        with:
+          name: ALE-TV-apk
+          path: ALE-TV.apk
+
+      - name: Publicar em Releases
+        if: steps.check.outputs.ok == 'true'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: latest
+          name: ALE TV (ultima versao)
+          files: ALE-TV.apk
+          make_latest: true
